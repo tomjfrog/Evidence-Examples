@@ -13,6 +13,7 @@
 #   xray        add the repos to Xray indexing, create a policy and a watch
 #   stages      project-scoped QA and STAGING promote stages
 #   builds      add the lab build to the Xray build index (needs a published build)
+#   stages      promote stages plus their promotion-target repositories
 #   apptrust    the hello-express application
 #   categories  register the lab predicate types under the Security category
 #   policy      Unified Policy rule + policy requiring SBOM evidence at QA entry
@@ -291,6 +292,37 @@ PY
   info "HTTP ${API_STATUS} ${API_BODY}"
 }
 
+# Creating a stage is not enough to make it a promotion target. A copy promotion
+# needs somewhere to copy *into*, and a repository joins a stage by carrying the
+# stage name in its `environments` field. A stage with no repositories assigned
+# fails promotion with "Invalid target stage ...; no repositories assigned".
+step_stage_repos() {
+  log "Stage promotion-target repositories"
+  for stage in QA STAGING; do
+    local lower
+    lower=$(printf '%s' "$stage" | tr '[:upper:]' '[:lower:]')
+    for pt in npm docker; do
+      local key="${PROJECT_KEY}-${pt}-${lower}-local"
+      if repo_exists "$key"; then
+        info "${key} already exists"
+        continue
+      fi
+      api PUT "/artifactory/api/repositories/${key}" "$(cat <<JSON
+{
+  "key": "${key}",
+  "rclass": "local",
+  "packageType": "${pt}",
+  "projectKey": "${PROJECT_KEY}",
+  "environments": ["${PROJECT_KEY}-${stage}"],
+  "description": "Stage repo for ${stage} promotion target"
+}
+JSON
+)"
+      info "${key} HTTP ${API_STATUS} ${API_BODY}"
+    done
+  done
+}
+
 step_stages() {
   log "Project-scoped promote stages"
   # The project starts with only the global DEV (promote) and PROD (release)
@@ -496,7 +528,7 @@ for s in "${STEPS[@]}"; do
     repos)      step_repos ;;
     xray)       step_xray ;;
     builds)     step_builds ;;
-    stages)     step_stages ;;
+    stages)     step_stages; step_stage_repos ;;
     apptrust)   step_apptrust ;;
     categories) step_categories ;;
     policy)     step_policy ;;

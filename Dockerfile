@@ -1,4 +1,6 @@
-ARG REPO_URL
+# Registry prefix for base images. Defaults to Docker Hub so the Dockerfile is
+# valid on its own; CI overrides it with --build-arg REPO_URL=<artifactory>/<virtual-repo>
+ARG REPO_URL=docker.io/library
 
 # Stage 1: Build the Go application
 FROM ${REPO_URL}/golang:1.23.3-alpine AS builder
