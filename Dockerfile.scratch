@@ -1,0 +1,18 @@
+# Minimal image for a statically linked Go binary that is compiled outside
+# Docker (see workflow 5-oci-image-build-provenance.yml). There is no base image
+# to pull, so nothing here depends on the Docker Hub remote repository or on
+# Xray download-blocking policies applied to public base images.
+#
+# Expects the binary at dist/<os>/<arch>/go-server, e.g.:
+#   CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o dist/linux/arm64/go-server .
+FROM scratch
+
+ARG TARGETPLATFORM
+
+WORKDIR /app
+
+COPY dist/${TARGETPLATFORM}/go-server ./go-server
+
+EXPOSE 9001
+
+CMD ["./go-server"]

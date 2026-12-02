@@ -23,8 +23,6 @@ permissions:
 env:
   JF_URL: ${{ vars.JF_URL }}
   IMAGE_NAME: evdemo-provenance-image
-  # Virtual repository used to pull the Dockerfile base images
-  DOCKER_VIRTUAL: evdemo-docker-virtual
   # Local repository the image is pushed to; also the evidence subject
   DOCKER_LOCAL: evdemo-docker-local
 
@@ -51,8 +49,18 @@ jobs:
           username: ${{ steps.cli.outputs.oidc-user }}
           password: ${{ steps.cli.outputs.oidc-token }}
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      # Compile outside Docker so the image needs no base image (see
+      # Dockerfile.scratch). Cross-compiling pure Go needs no QEMU.
+      - name: Build Go binaries
+        run: |
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" go build -o "dist/linux/${arch}/go-server" .
+          done
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -64,9 +72,8 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          file: Dockerfile.scratch
           platforms: linux/amd64,linux/arm64
-          build-args: |
-            REPO_URL=${{ vars.ARTIFACTORY_URL }}/${{ env.DOCKER_VIRTUAL }}
           push: true
           tags: ${{ vars.ARTIFACTORY_URL }}/${{ env.DOCKER_LOCAL }}/${{ env.IMAGE_NAME }}:${{ github.run_number }}
 
